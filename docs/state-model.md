@@ -1,0 +1,45 @@
+# Checkout State Model
+
+The checkout model is defined by `CheckoutSession.status` in `lib/checkout/types.ts` and the transitions in `lib/checkout/state-machine.ts`. Sessions start with `version: 1`; every mutation made through `appendMutation` increments `version` and appends a history event.
+
+## held
+
+`held` means the tickets are reserved while the customer finishes checkout. `createCheckoutSession` always enters this state with the current inventory price copied to both `priceAtCreationCents` and `currentPriceCents`.
+
+Valid actions from `held` are completion, read/resume, and the demo simulation controls. `completeCheckoutSession` can move it to `completed` only when the submitted version matches the stored session. `resumeCheckoutSession` can move it to `expired` if `expiresAt` has passed, or to `price_changed` if the inventory service now reports a different price.
+
+## price_changed
+
+`price_changed` means the server observed a different current price than the session's previous `currentPriceCents`. This can happen on `GET /api/checkout/[id]?surface=...` through `resumeCheckoutSession`, or through the demo `price_change` simulation event.
+
+The intended valid action is `POST /api/checkout/[id]/acknowledge-price` with the current version. On success, the server records `price_acknowledged`, copies `currentPriceCents` to `priceAtCreationCents`, and returns the session to `held`. `completeCheckoutSession` rejects this status with `price_changed`.
+
+## payment_pending
+
+`payment_pending` represents a payment that is already processing. In this prototype it is entered only through the demo `payment_pending` simulation event.
+
+The checkout cannot be completed from this state. `completeCheckoutSession` returns `payment_pending`, which the mobile UI explains as a signal not to submit another charge. Reads still refresh expiry, price, and surface history according to the resume logic.
+
+## failed
+
+`failed` represents a failed payment attempt. In this prototype it is entered only through the demo `payment_failed` simulation event.
+
+The customer-facing completion action is not valid from this state. `completeCheckoutSession` returns `failed`, and the UI tells the user the checkout cannot be completed from that recovery link.
+
+## expired
+
+`expired` means the inventory hold is no longer valid. `resumeCheckoutSession` enters this state when the current time is later than `expiresAt` and the session is not already in the state machine's terminal set. The demo `expire` event can also force it.
+
+Completion is invalid and returns `expired`. Resume reads still return the session and can update `lastSurface`, but the price refresh branch is skipped when the status is `expired`.
+
+## completed
+
+`completed` means the order was confirmed by `completeCheckoutSession`. Entry requires the stored status to still be `held` and the submitted version to match. The prototype payment service always authorizes successfully, so the state machine records `completed` immediately after the guard checks pass.
+
+A second completion attempt is invalid. `completeCheckoutSession` maps an existing `completed` status to `already_completed`, which is the duplicate-completion guard visible to the clients.
+
+## Version Guard
+
+The `version` field is an optimistic-concurrency token. It starts at `1` and increments for state changes such as expiry, price change, surface switch, price acknowledgement, completion, and simulated demo events. Both `/acknowledge-price` and `/complete` require a numeric integer `version` in the request body.
+
+The `/complete` route checks the version before mutating a held session so two devices cannot both complete against the same stale view. If another read or action changed the session first, the stale request returns `version_conflict`. If the status already changed to a blocking state such as `completed`, `expired`, `price_changed`, `payment_pending`, or `failed`, the route returns that status-specific error instead of completing.
