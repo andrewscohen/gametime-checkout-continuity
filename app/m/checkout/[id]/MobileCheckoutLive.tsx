@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CheckoutSession, CheckoutStatus } from "@/lib/checkout/types";
 
@@ -7,7 +8,7 @@ type ApiErrorBody = {
   error?: string;
 };
 
-type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed";
+type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed" | "reset";
 
 type LiveProps = {
   initialSession: CheckoutSession;
@@ -61,11 +62,21 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [completeResult, setCompleteResult] = useState("");
   const [actionResult, setActionResult] = useState("");
+  const [shareResult, setShareResult] = useState("");
+  const [canNativeShare, setCanNativeShare] = useState(false);
 
   const status = statusCopy[session.status];
   const price = useMemo(() => formatMoney(session.currentPriceCents), [session.currentPriceCents]);
   const originalPrice = useMemo(() => formatMoney(session.priceAtCreationCents), [session.priceAtCreationCents]);
   const expiresAt = useMemo(() => formatTime(session.expiresAt), [session.expiresAt]);
+  const webCheckoutUrl = useMemo(() => {
+    if (typeof window === "undefined") {
+      return `/checkout/${session.id}`;
+    }
+
+    return `${window.location.origin}/checkout/${session.id}`;
+  }, [session.id]);
+  const demoControlsDisabled = isBusy || session.status === "completed";
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/checkout/${encodeURIComponent(session.id)}?surface=mobile`, {
@@ -108,6 +119,30 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
       window.removeEventListener("focus", onFocus);
     };
   }, [initialSession.id]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shareResult || shareResult.startsWith("Unable")) {
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setShareResult("");
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shareResult]);
 
   async function acknowledgePrice() {
     setIsBusy(true);
@@ -177,6 +212,35 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
       await refresh();
     } finally {
       setIsBusy(false);
+    }
+  }
+
+  async function copyWebCheckoutLink() {
+    setShareResult("");
+
+    try {
+      await navigator.clipboard.writeText(webCheckoutUrl);
+      setShareResult("Desktop checkout link copied.");
+    } catch {
+      setShareResult("Unable to copy the checkout link.");
+    }
+  }
+
+  async function shareWebCheckoutLink() {
+    setShareResult("");
+
+    try {
+      await navigator.share({
+        title: "Gametime checkout",
+        text: "Resume this Gametime checkout on the web.",
+        url: webCheckoutUrl,
+      });
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === "AbortError") {
+        return;
+      }
+
+      setShareResult("Unable to share the checkout link.");
     }
   }
 
@@ -292,6 +356,13 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
               <p className="mt-1 text-sm leading-6">
                 Your order is confirmed. Check your Gametime account for ticket delivery details.
               </p>
+              <Link
+                data-testid="start-another-btn"
+                href="/m"
+                className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-emerald-950 px-4 py-3 text-base font-bold text-white shadow-sm outline-none transition hover:bg-emerald-900 focus-visible:ring-4 focus-visible:ring-emerald-300"
+              >
+                Start another checkout
+              </Link>
             </div>
           ) : null}
         </div>
@@ -316,6 +387,40 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
         </div>
       </section>
 
+      <section aria-labelledby="share-checkout-title" className="rounded-[28px] border border-zinc-200 bg-white p-5 shadow-sm">
+        <div>
+          <h2 id="share-checkout-title" className="text-lg font-bold text-zinc-950">
+            Share checkout
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-zinc-600">
+            Send this session back to the web checkout without changing the mobile hold.
+          </p>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3">
+          <button
+            data-testid="copy-link-btn"
+            type="button"
+            onClick={() => void copyWebCheckoutLink()}
+            className="min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300"
+          >
+            Copy web checkout link
+          </button>
+          {canNativeShare ? (
+            <button
+              data-testid="share-btn"
+              type="button"
+              onClick={() => void shareWebCheckoutLink()}
+              className="min-h-12 rounded-2xl bg-zinc-950 px-4 py-3 text-sm font-bold text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-4 focus-visible:ring-zinc-300"
+            >
+              Share web checkout link
+            </button>
+          ) : null}
+        </div>
+        <div className="mt-3 min-h-5" aria-live="polite">
+          {shareResult ? <p className="text-sm font-medium text-zinc-700">{shareResult}</p> : null}
+        </div>
+      </section>
+
       <section data-testid="demo-controls" aria-labelledby="demo-controls-title" className="rounded-[28px] border border-dashed border-zinc-300 bg-white p-5 shadow-sm">
         <div>
           <h2 id="demo-controls-title" className="text-lg font-bold text-zinc-950">
@@ -330,7 +435,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
             data-testid="sim-expire-btn"
             type="button"
             onClick={() => simulate("expire")}
-            disabled={isBusy}
+            disabled={demoControlsDisabled}
             className="min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Expire hold
@@ -339,7 +444,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
             data-testid="sim-price-change-btn"
             type="button"
             onClick={() => simulate("price_change")}
-            disabled={isBusy}
+            disabled={demoControlsDisabled}
             className="min-h-12 rounded-2xl border border-amber-300 px-4 py-3 text-sm font-bold text-amber-950 outline-none transition hover:bg-amber-50 focus-visible:ring-4 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Change price
@@ -348,7 +453,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
             data-testid="sim-payment-pending-btn"
             type="button"
             onClick={() => simulate("payment_pending")}
-            disabled={isBusy}
+            disabled={demoControlsDisabled}
             className="min-h-12 rounded-2xl border border-sky-300 px-4 py-3 text-sm font-bold text-sky-950 outline-none transition hover:bg-sky-50 focus-visible:ring-4 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Payment pending
@@ -357,10 +462,19 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
             data-testid="sim-payment-failed-btn"
             type="button"
             onClick={() => simulate("payment_failed")}
-            disabled={isBusy}
+            disabled={demoControlsDisabled}
             className="min-h-12 rounded-2xl border border-rose-300 px-4 py-3 text-sm font-bold text-rose-950 outline-none transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Payment failed
+          </button>
+          <button
+            data-testid="reset-btn"
+            type="button"
+            onClick={() => simulate("reset")}
+            disabled={demoControlsDisabled}
+            className="min-h-12 rounded-2xl border border-[#156064] px-4 py-3 text-sm font-bold text-[#156064] outline-none transition hover:bg-[#e7f6f4] focus-visible:ring-4 focus-visible:ring-[#8fd7d2] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Reset checkout
           </button>
         </div>
       </section>
