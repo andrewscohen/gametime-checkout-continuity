@@ -217,3 +217,35 @@ agreed, adding explicitly: keep this whole project from getting more
 complicated than it needs to be, and don't let a reviewer feel
 overwhelmed. Both items are sequenced after this round: DRY first, then
 documentation of the settled structure, not the other way around.
+
+**[frontend-web, frontend-mobile]** DRY refactor (Ringer → Codex, one
+consolidated task, high reasoning effort; this genuinely couldn't be
+parallelized like earlier rounds, since it needed to change both surfaces
+to consume the same new shared modules at once). AI wrote the spec against
+its own analysis of both files rather than leaving the extraction boundary
+to the worker's judgment: named the exact shared modules to create
+(session-polling hook, thin action-fetch wrappers, a copy-and-share hook, a
+data-driven `DemoControls` component, shared testid constants, the
+duplicated money formatter and demo-fan helpers) and explicitly listed what
+NOT to unify (each surface's layout/visual language, the deliberately
+different banner copy, the different busy-state models), reasoning through
+the actual files first so the spec carried judgment calls rather than
+leaving them for the worker to guess at.
+
+Passed first try. Reviewing the diff surfaced one genuinely subtle point
+handled correctly without being asked twice: the web surface's original
+error-fallback text (`request_failed_${status}`) differed from the mobile
+surface's (`unknown_error`), so a single shared fetch wrapper needed one
+canonical fallback — the worker chose `unknown_error` as the shared
+default and then translated it back to the exact original
+`request_failed_${status}` string specifically at the web call site,
+preserving both surfaces' original copy exactly rather than quietly
+homogenizing it.
+
+AI's own verification went beyond the executed check: reran the full
+existing Playwright suite by hand (unchanged, all three scenarios still
+passing), and took a fresh set of screenshots across the same golden path
+used for the round 4 visual pass, comparing them directly against the
+pre-refactor images — pixel-identical output on every screenshot compared,
+which is the actual proof this was a pure refactor and not a behavior
+change wearing a refactor's clothing.
