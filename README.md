@@ -42,7 +42,7 @@ The six statuses are defined in `lib/checkout/types.ts` and mutated in `lib/chec
 - `price_changed`: entered when `resumeCheckoutSession` sees a latest inventory price different from `currentPriceCents`, or when the demo `price_change` event is posted. The valid customer action is `acknowledge-price` with the current version, which copies `currentPriceCents` into `priceAtCreationCents` and returns to `held`.
 - `payment_pending`: entered by the demo `payment_pending` event. Completion is blocked with a `payment_pending` error.
 - `failed`: entered by the demo `payment_failed` event. Completion is blocked with a `failed` error.
-- `expired`: entered when a non-terminal session is read after `expiresAt`, or by the demo `expire` event. Completion is blocked with an `expired` error.
+- `expired`: entered when a non-terminal session is read after `expiresAt`, or by the demo `expire` event. Completion is blocked with an `expired` error, and every demo event except `reset` is rejected — an expired hold is inert until explicitly reset, which also grants a fresh hold window.
 - `completed`: entered only by `completeCheckoutSession` from `held` with a matching version. A second completion attempt is blocked with `already_completed` — and once completed, every demo `/simulate` event (including a dev-only `reset` back to `held`) is rejected the same way, with no mutation, so a finished order is genuinely terminal.
 
 ## How web and mobile resume the same session
@@ -83,4 +83,4 @@ The API uses a recompute-on-read pattern. `GET /api/checkout/[id]?surface=...` c
 
 ## A note on timeline
 
-The core build was a single evening (July 15, ~4 hours of commits); the following day's commits are submission polish — repo cleanup, docs indexing, and dev-server demo ergonomics — with no changes to the checkout implementation or tests, which `git log --stat` confirms at a glance. The full build narrative, including how AI tooling was used at each step, is in [docs/ai-usage-log.md](docs/ai-usage-log.md).
+The core build was a single evening (July 15, ~4 hours of commits). The following day's commits are submission polish — repo cleanup, docs indexing, dev-server demo ergonomics — plus one behavior change found while rehearsing the demo: expired sessions now reject every demo event except `reset`, and `reset` grants a fresh hold window, with unit and e2e coverage. `git log --stat` shows the split at a glance. The full build narrative, including how AI tooling was used at each step, is in [docs/ai-usage-log.md](docs/ai-usage-log.md).

@@ -32,6 +32,8 @@ The customer-facing completion action is not valid from this state. `completeChe
 
 Completion is invalid and returns `expired`. Resume reads still return the session and can update `lastSurface`, but the price refresh branch is skipped when the status is `expired`.
 
+An expired hold is inert until it is explicitly reset: `simulateCheckoutEvent` rejects every demo event except `reset` with `{ ok: false, error: "expired" }`, and both surfaces disable the corresponding controls. A dead hold has no live price to change and no payment in flight, so the only meaningful move is starting it over.
+
 ## completed
 
 `completed` means the order was confirmed by `completeCheckoutSession`. Entry requires the stored status to still be `held` and the submitted version to match. The prototype payment service always authorizes successfully, so the state machine records `completed` immediately after the guard checks pass.
@@ -42,7 +44,7 @@ Once a session reaches `completed`, `simulateCheckoutEvent` rejects every demo e
 
 ## Demo reset
 
-`reset` is a dev-only simulation event alongside `expire`, `price_change`, `payment_pending`, and `payment_failed`. It returns a session to `held`, re-reads the live price from `inventoryService` into both `currentPriceCents` and `priceAtCreationCents` (clearing any pending price change), and lets a reviewer re-demo a different condition without creating a fresh session. Like every other demo event, it is blocked once the session is `completed`.
+`reset` is a dev-only simulation event alongside `expire`, `price_change`, `payment_pending`, and `payment_failed`. It returns a session to `held`, re-reads the live price from `inventoryService` into both `currentPriceCents` and `priceAtCreationCents` (clearing any pending price change), and grants a fresh hold TTL window — a reset is a brand-new hold, and without the new `expiresAt` a session that had genuinely passed its TTL would flip straight back to `expired` on the next read. It lets a reviewer re-demo a different condition without creating a fresh session. Like every other demo event, it is blocked once the session is `completed`, and it is the only demo event still allowed once a session is `expired`.
 
 ## Version Guard
 

@@ -316,3 +316,29 @@ displayed link's origin when viewed from localhost — because auto-picking
 a single interface (VPNs, container bridges, multiple NICs) can pick
 wrong on a machine we don't control, and magic that misfires during a
 reviewer's evaluation is worse than one documented step. User agreed.
+
+**[backend, frontend-web, frontend-mobile]** While rehearsing the demo,
+the user noticed expired sessions still accepted every demo event —
+e.g. a price change could silently resurrect a dead hold, which models
+nothing real. Agreed change: an expired hold is inert until explicitly
+reset. Server-side, `simulateCheckoutEvent` now rejects every non-reset
+event on an expired session with `409 { error: "expired" }` (mirroring
+the completed lock); UI-side, both surfaces disable every demo control
+except Reset while expired. Implementing it surfaced a second, latent
+bug worth having on the record: `reset` never renewed `expiresAt`, so a
+session that expired by genuinely passing its TTL (rather than via the
+demo expire button) would flip straight back to expired on the next
+poll after a reset. Reset now grants a fresh hold window, on the
+reasoning that a reset is a brand-new hold. Five new unit tests
+(parametrized non-reset rejection with zero mutation, plus a
+TTL-expiry/reset/read-back sequence using explicit clock values) and
+extended e2e assertions (controls disabled while expired, reset
+re-enables completion). This was written directly rather than through
+Ringer — it started as an investigation of observed behavior and the
+diff spans state machine, both surfaces, and both test suites, so the
+conversation itself was the spec. Verified live in the browser (button
+disabled states and the reset round-trip) and with curl against the
+API, plus the full build/lint/unit/Playwright pass. Because this is a
+behavior change after the build evening, the README's timeline note
+was amended to say so explicitly rather than leaving "submission
+polish only" inaccurate.
