@@ -20,6 +20,8 @@ npm run dev
 
 Open `http://localhost:3000`, pick a listing, and the app will create a checkout with `POST /api/checkout` before navigating to `/checkout/<session-id>`. The web checkout exposes a mobile resume link in the form `/m/checkout/<session-id>`.
 
+To try the cross-device flow on a real phone, open the app from the `Network:` URL that `npm run dev` prints (your machine's LAN IP) instead of `localhost`. The resume link is built from the page's own origin, so a link copied or shared from there opens directly on any device on the same Wi-Fi — the dev server already allows LAN origins automatically.
+
 Run unit tests:
 
 ```sh
