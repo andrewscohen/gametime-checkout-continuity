@@ -249,3 +249,31 @@ used for the round 4 visual pass, comparing them directly against the
 pre-refactor images — pixel-identical output on every screenshot compared,
 which is the actual proof this was a pure refactor and not a behavior
 change wearing a refactor's clothing.
+
+**[docs]** Comments and JSDoc pass (Ringer → Codex, one task, high
+reasoning effort), the last planned phase. AI wrote the spec against its
+own file-by-file read of the finished codebase rather than a generic
+"use good judgment" instruction: it named exactly which functions carried
+a genuinely non-obvious why (the state machine's five exported functions,
+the fan-lookup's terminal-status exclusion, the SSR-safe Web Share
+detection, the storage-event-only-fires-in-other-tabs reason behind the
+demo-fan module's dual listeners, the deliberate absence of a webfont
+import) and which files were self-explanatory glue not worth commenting
+(the money formatter, the testid map beyond one file-level line, the
+trivial route handlers that just validate and delegate). Passed first
+try, 21 files touched, none outside the declared scope, test files
+correctly left untouched. Reviewing the diff, the calibration held
+consistently: state-machine.ts's five functions each got a real
+paragraph on the actual design reasoning (why lazy recompute-on-read,
+why status-specific failures are checked before the version guard, why
+reset re-reads live price), while testids.ts got exactly the one line
+specified and nothing per-constant, and use-copy-and-share.ts's two
+comments (the hydration-safe pattern, the AbortError-is-not-an-error
+note) were precisely the two things worth saying and nothing more.
+Verified with the same full build/lint/unit/Playwright check as the DRY
+pass, confirming this was genuinely comments-only.
+
+This closes every item the user raised after the initial build: reset,
+completion lock, share, logged-in resume, the DRY pass, and calibrated
+documentation, each reviewed and verified before being called done
+rather than taken on the worker's word.
