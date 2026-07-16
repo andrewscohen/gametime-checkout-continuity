@@ -101,8 +101,12 @@ export function createCheckoutSession(input: {
  *
  * The read path doubles as the "clock tick" for hold expiration and price
  * drift, which keeps web, mobile, and logged-in resume links consistent
- * without depending on a background timer. Surface changes are versioned too
- * so callers can detect that another device refreshed the same hold.
+ * without depending on a background timer. Surface switches are recorded in
+ * history for the activity trail but deliberately do not bump the version:
+ * the version token guards fan-meaningful state (price, expiry, status), and
+ * two surfaces polling the same session would otherwise ping-pong the version
+ * on every read, making another device merely *looking* at the session enough
+ * to fail an honest completion attempt with a false version_conflict.
  */
 export function resumeCheckoutSession(id: string, surface: Surface, now = new Date()): CheckoutSession | undefined {
   return updateSession(id, (startingSession) => {
@@ -124,7 +128,11 @@ export function resumeCheckoutSession(id: string, surface: Surface, now = new Da
     }
 
     if (session.lastSurface !== surface) {
-      session = appendMutation(session, `surface:${surface}`, now, { lastSurface: surface });
+      session = {
+        ...session,
+        lastSurface: surface,
+        history: [...session.history, { at: isoNow(now), event: `surface:${surface}` }],
+      };
     }
 
     return session;

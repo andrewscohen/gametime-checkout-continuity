@@ -47,7 +47,37 @@ describe("checkout state machine", () => {
       expiresAt: created.expiresAt,
       lastSurface: "mobile",
     });
-    expect(resumed?.version).toBe(created.version + 1);
+    // The switch lands in history but must not bump the version -- see the
+    // cross-surface completion test below for the race this prevents.
+    expect(resumed?.version).toBe(created.version);
+    expect(resumed?.history.at(-1)?.event).toBe("surface:mobile");
+  });
+
+  it("completes from a second surface even after the first surface polled again", () => {
+    const created = createCheckoutSession({
+      listingId: "listing-1",
+      quantity: 1,
+      surface: "web",
+    });
+
+    // Phone opens the resume link, then the web tab's background poll fires.
+    const phoneView = resumeCheckoutSession(created.id, "mobile");
+    const webPoll = resumeCheckoutSession(created.id, "web");
+
+    expect(phoneView?.version).toBe(created.version);
+    expect(webPoll?.version).toBe(created.version);
+
+    // The phone completes with the version it last saw. Before surface
+    // switches stopped bumping the version, this returned version_conflict
+    // even though nothing fan-meaningful had changed.
+    const completed = completeCheckoutSession(created.id, phoneView!.version);
+
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) {
+      throw new Error("expected cross-surface completion to succeed");
+    }
+
+    expect(completed.session.status).toBe("completed");
   });
 
   it("simulates, acknowledges, and rejects stale acknowledgement for a price change", () => {

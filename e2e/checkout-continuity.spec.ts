@@ -47,8 +47,17 @@ test("resumes a session on a second surface and shows a price change made from t
 
     await page.getByTestId("accept-price-btn").click();
     await expect(page.getByTestId("complete-button")).toBeVisible();
-    await page.getByTestId("complete-button").click();
-    await expect(page.getByTestId("complete-result")).toHaveText("completed", { timeout: 10_000 });
+
+    // Complete from the MOBILE page while the web tab is still open and
+    // polling. Surface switches don't bump the version, so the web tab's
+    // background polls must not invalidate the phone's completion attempt.
+    await expect(mobilePage.getByTestId("session-status")).toHaveText(/held/i, { timeout: 10_000 });
+    await mobilePage.getByTestId("complete-button").click();
+    await expect(mobilePage.getByTestId("complete-result")).toHaveText(/completed/i, { timeout: 10_000 });
+
+    // ...and the completion made on the phone becomes visible on web via
+    // polling alone, no reload.
+    await expect(page.getByTestId("session-status")).toHaveText(/completed/i, { timeout: 10_000 });
   } finally {
     await mobileContext.close();
   }
