@@ -80,3 +80,7 @@ The API uses a recompute-on-read pattern. `GET /api/checkout/[id]?surface=...` c
 - Replace the stub demo-fan toggle with real accounts, auth tokens, and server-verified per-fan authorization.
 - Integrate real inventory holds and payment authorization, with idempotency keys around payment capture.
 - Add analytics events for resume, price acceptance, completion, duplicate-blocking, and expiry so the continuity flow can be evaluated in an experiment.
+
+## A note on timeline
+
+The core build was a single evening (July 15, ~4 hours of commits); the following day's commits are submission polish — repo cleanup, docs indexing, and dev-server demo ergonomics — with no changes to the checkout implementation or tests, which `git log --stat` confirms at a glance. The full build narrative, including how AI tooling was used at each step, is in [docs/ai-usage-log.md](docs/ai-usage-log.md).
