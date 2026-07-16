@@ -2,6 +2,7 @@ export type CheckoutStatus = "held" | "price_changed" | "payment_pending" | "fai
 
 export interface CheckoutSession {
   id: string;
+  fanId: string | null;
   listingId: string;
   quantity: number;
   status: CheckoutStatus;

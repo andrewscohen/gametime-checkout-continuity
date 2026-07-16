@@ -10,7 +10,13 @@ type SimulateBody = {
 };
 
 function isSimulateEvent(value: unknown): value is SimulateEvent {
-  return value === "expire" || value === "price_change" || value === "payment_pending" || value === "payment_failed";
+  return (
+    value === "expire" ||
+    value === "price_change" ||
+    value === "payment_pending" ||
+    value === "payment_failed" ||
+    value === "reset"
+  );
 }
 
 export async function POST(request: Request, { params }: RouteParams) {
@@ -25,11 +31,11 @@ export async function POST(request: Request, { params }: RouteParams) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
 
-  const session = simulateCheckoutEvent(id, body.event);
+  const result = simulateCheckoutEvent(id, body.event);
 
-  if (!session) {
-    return Response.json({ error: "not_found" }, { status: 404 });
+  if (!result.ok) {
+    return Response.json({ error: result.error }, { status: 409 });
   }
 
-  return Response.json(session);
+  return Response.json(result.session);
 }

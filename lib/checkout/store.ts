@@ -17,6 +17,11 @@ function cloneSession(session: CheckoutSession): CheckoutSession {
   };
 }
 
+function latestHistoryTimestamp(session: CheckoutSession): number {
+  const latestEntry = session.history[session.history.length - 1];
+  return Date.parse(latestEntry?.at ?? session.createdAt);
+}
+
 export function createSession(session: CheckoutSession): CheckoutSession {
   const copy = cloneSession(session);
   sessions.set(copy.id, copy);
@@ -26,6 +31,23 @@ export function createSession(session: CheckoutSession): CheckoutSession {
 export function getSession(id: string): CheckoutSession | undefined {
   const session = sessions.get(id);
   return session ? cloneSession(session) : undefined;
+}
+
+export function findActiveSessionByFanId(fanId: string): CheckoutSession | undefined {
+  const deadStatuses = new Set(["completed", "expired", "failed"]);
+  let latest: CheckoutSession | undefined;
+
+  for (const session of sessions.values()) {
+    if (session.fanId !== fanId || deadStatuses.has(session.status)) {
+      continue;
+    }
+
+    if (!latest || latestHistoryTimestamp(session) > latestHistoryTimestamp(latest)) {
+      latest = session;
+    }
+  }
+
+  return latest ? cloneSession(latest) : undefined;
 }
 
 export function updateSession(

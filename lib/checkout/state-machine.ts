@@ -18,7 +18,8 @@ export type CompleteResult =
       error: "already_completed" | "expired" | "price_changed" | "payment_pending" | "failed" | "version_conflict";
     };
 
-export type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed";
+export type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed" | "reset";
+export type SimulateResult = { ok: true; session: CheckoutSession } | { ok: false; error: "already_completed" };
 type CompleteFailureReason = Extract<CompleteResult, { ok: false }>["error"];
 
 const terminalStatuses: ReadonlySet<CheckoutStatus> = new Set(["completed", "expired"]);
@@ -59,6 +60,7 @@ function completeFailureForStatus(status: CheckoutStatus): CompleteFailureReason
 }
 
 export function createCheckoutSession(input: {
+  fanId?: string | null;
   listingId: string;
   quantity: number;
   surface: Surface;
@@ -70,6 +72,7 @@ export function createCheckoutSession(input: {
 
   return createSession({
     id: randomUUID(),
+    fanId: input.fanId ?? null,
     listingId: input.listingId,
     quantity: input.quantity,
     status: "held",
@@ -167,22 +170,42 @@ export function completeCheckoutSession(id: string, version: number, now = new D
   return { ok: true, session };
 }
 
-export function simulateCheckoutEvent(id: string, event: SimulateEvent, now = new Date()): CheckoutSession | undefined {
-  return updateSession(id, (session) => {
+export function simulateCheckoutEvent(id: string, event: SimulateEvent, now = new Date()): SimulateResult {
+  const existing = getSession(id);
+
+  if (existing?.status === "completed") {
+    return { ok: false, error: "already_completed" };
+  }
+
+  const session = updateSession(id, (current) => {
     switch (event) {
       case "expire":
-        return appendMutation(session, "simulated_expire", now, { status: "expired" });
+        return appendMutation(current, "simulated_expire", now, { status: "expired" });
       case "price_change": {
-        const currentPriceCents = inventoryService.bumpCurrentPrice(session.listingId);
-        return appendMutation(session, "simulated_price_change", now, {
+        const currentPriceCents = inventoryService.bumpCurrentPrice(current.listingId);
+        return appendMutation(current, "simulated_price_change", now, {
           currentPriceCents,
           status: "price_changed",
         });
       }
       case "payment_pending":
-        return appendMutation(session, "simulated_payment_pending", now, { status: "payment_pending" });
+        return appendMutation(current, "simulated_payment_pending", now, { status: "payment_pending" });
       case "payment_failed":
-        return appendMutation(session, "simulated_payment_failed", now, { status: "failed" });
+        return appendMutation(current, "simulated_payment_failed", now, { status: "failed" });
+      case "reset": {
+        const currentPriceCents = inventoryService.getCurrentPrice(current.listingId);
+        return appendMutation(current, "simulated_reset", now, {
+          currentPriceCents,
+          priceAtCreationCents: currentPriceCents,
+          status: "held",
+        });
+      }
     }
   });
+
+  if (!session) {
+    throw new Error("session_not_found");
+  }
+
+  return { ok: true, session };
 }
