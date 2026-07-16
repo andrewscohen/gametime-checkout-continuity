@@ -4,6 +4,18 @@
 
 This prototype shows a Gametime checkout session that can be started on web, resumed either from an opaque mobile link or automatically on a second device while "logged in," and kept consistent when inventory price, hold expiry, payment state, or duplicate completion attempts change the session. The implementation is intentionally small: a Next app creates an in-memory checkout session, renders `/checkout/[id]` for web and `/m/checkout/[id]` for mobile (with `/` and `/m` as each surface's landing page), and uses the API routes under `/api/checkout` as the only source of truth for session state. A demo control panel on both checkout pages lets a reviewer trigger every state, including a reset back to `held`, on demand; every control locks once an order actually completes.
 
+## Demo
+
+A checkout created on web, resumed on an iPhone via the mobile link. A price
+change made mid-checkout surfaces on both surfaces and is accepted, then the
+purchase completes from the phone — with every state change syncing across
+devices through polling alone.
+
+
+
+https://github.com/user-attachments/assets/9cb730ae-39e4-4ed5-a38e-d98bf564f026
+
+
 ## How to run it
 
 Install dependencies:
