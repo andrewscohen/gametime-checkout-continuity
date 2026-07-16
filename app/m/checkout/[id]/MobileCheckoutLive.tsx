@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import DemoControls from "@/lib/checkout-ui/DemoControls";
+import { acknowledgePrice as acknowledgeCheckoutPrice, completeCheckout, simulateCheckoutEvent } from "@/lib/checkout-ui/checkout-actions";
+import { formatMoney } from "@/lib/checkout-ui/money";
+import { CHECKOUT_TEST_IDS } from "@/lib/checkout-ui/testids";
+import { useCheckoutSessionPolling } from "@/lib/checkout-ui/use-checkout-session";
+import { useCopyAndShare } from "@/lib/checkout-ui/use-copy-and-share";
 import type { CheckoutSession, CheckoutStatus } from "@/lib/checkout/types";
-
-type ApiErrorBody = {
-  error?: string;
-};
 
 type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed" | "reset";
 
@@ -34,13 +36,6 @@ const completeMessages: Record<string, string> = {
   not_found: "not_found: This checkout session could not be found.",
 };
 
-function formatMoney(cents: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cents / 100);
-}
-
 function formatTime(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
@@ -48,119 +43,95 @@ function formatTime(value: string): string {
   }).format(new Date(value));
 }
 
-async function readError(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as ApiErrorBody;
-    return body.error ?? "unknown_error";
-  } catch {
-    return "unknown_error";
-  }
-}
+const demoControlItems = [
+  {
+    testid: CHECKOUT_TEST_IDS.simulateExpireButton,
+    label: "Expire hold",
+    event: "expire",
+    accentClassName:
+      "min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-60",
+  },
+  {
+    testid: CHECKOUT_TEST_IDS.simulatePriceChangeButton,
+    label: "Change price",
+    event: "price_change",
+    accentClassName:
+      "min-h-12 rounded-2xl border border-amber-300 px-4 py-3 text-sm font-bold text-amber-950 outline-none transition hover:bg-amber-50 focus-visible:ring-4 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-60",
+  },
+  {
+    testid: CHECKOUT_TEST_IDS.simulatePaymentPendingButton,
+    label: "Payment pending",
+    event: "payment_pending",
+    accentClassName:
+      "min-h-12 rounded-2xl border border-sky-300 px-4 py-3 text-sm font-bold text-sky-950 outline-none transition hover:bg-sky-50 focus-visible:ring-4 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60",
+  },
+  {
+    testid: CHECKOUT_TEST_IDS.simulatePaymentFailedButton,
+    label: "Payment failed",
+    event: "payment_failed",
+    accentClassName:
+      "min-h-12 rounded-2xl border border-rose-300 px-4 py-3 text-sm font-bold text-rose-950 outline-none transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60",
+  },
+  {
+    testid: CHECKOUT_TEST_IDS.resetButton,
+    label: "Reset checkout",
+    event: "reset",
+    accentClassName:
+      "min-h-12 rounded-2xl border border-[#156064] px-4 py-3 text-sm font-bold text-[#156064] outline-none transition hover:bg-[#e7f6f4] focus-visible:ring-4 focus-visible:ring-[#8fd7d2] disabled:cursor-not-allowed disabled:opacity-60",
+  },
+] satisfies Array<{ testid: string; label: string; event: SimulateEvent; accentClassName: string }>;
 
 export default function MobileCheckoutLive({ initialSession }: LiveProps) {
-  const [session, setSession] = useState(initialSession);
+  const { session, setSession, refresh } = useCheckoutSessionPolling(initialSession, "mobile", 3500);
   const [isBusy, setIsBusy] = useState(false);
   const [completeResult, setCompleteResult] = useState("");
   const [actionResult, setActionResult] = useState("");
-  const [shareResult, setShareResult] = useState("");
-  const [canNativeShare, setCanNativeShare] = useState(false);
 
   const status = statusCopy[session.status];
   const price = useMemo(() => formatMoney(session.currentPriceCents), [session.currentPriceCents]);
   const originalPrice = useMemo(() => formatMoney(session.priceAtCreationCents), [session.priceAtCreationCents]);
   const expiresAt = useMemo(() => formatTime(session.expiresAt), [session.expiresAt]);
-  const webCheckoutUrl = useMemo(() => {
+  const getWebCheckoutUrl = useCallback(() => {
     if (typeof window === "undefined") {
       return `/checkout/${session.id}`;
     }
 
     return `${window.location.origin}/checkout/${session.id}`;
   }, [session.id]);
+  const shareData = useMemo(
+    () => ({
+      title: "Gametime checkout",
+      text: "Resume this Gametime checkout on the web.",
+    }),
+    [],
+  );
+  const { shareSupported, copyStatus, copyError, copy, shareError, share } = useCopyAndShare(
+    getWebCheckoutUrl,
+    shareData,
+    { copyResetMs: 2400 },
+  );
+  const shareResult =
+    copyStatus === "copied"
+      ? "Desktop checkout link copied."
+      : copyStatus === "error" && copyError
+        ? "Unable to copy the checkout link."
+        : shareError
+          ? "Unable to share the checkout link."
+          : "";
   const demoControlsDisabled = isBusy || session.status === "completed";
-
-  const refresh = useCallback(async () => {
-    const response = await fetch(`/api/checkout/${encodeURIComponent(session.id)}?surface=mobile`, {
-      cache: "no-store",
-    });
-
-    if (response.ok) {
-      const nextSession = (await response.json()) as CheckoutSession;
-      setSession(nextSession);
-      return nextSession;
-    }
-
-    return undefined;
-  }, [session.id]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function poll() {
-      const response = await fetch(`/api/checkout/${encodeURIComponent(initialSession.id)}?surface=mobile`, {
-        cache: "no-store",
-      });
-
-      if (isMounted && response.ok) {
-        setSession((await response.json()) as CheckoutSession);
-      }
-    }
-
-    poll();
-    const interval = window.setInterval(poll, 3500);
-    const onFocus = () => {
-      void poll();
-    };
-
-    window.addEventListener("focus", onFocus);
-
-    return () => {
-      isMounted = false;
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [initialSession.id]);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!shareResult || shareResult.startsWith("Unable")) {
-      return undefined;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      setShareResult("");
-    }, 2400);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [shareResult]);
 
   async function acknowledgePrice() {
     setIsBusy(true);
     setActionResult("");
 
     try {
-      const response = await fetch(`/api/checkout/${encodeURIComponent(session.id)}/acknowledge-price`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: session.version }),
-      });
+      const result = await acknowledgeCheckoutPrice(session.id, session.version);
 
-      if (response.ok) {
-        setSession((await response.json()) as CheckoutSession);
+      if (result.ok) {
+        setSession(result.session);
         setActionResult("New price accepted. Your hold is ready to complete.");
       } else {
-        const error = await readError(response);
-        setActionResult(`${error}: The price acknowledgement could not be applied.`);
+        setActionResult(`${result.error}: The price acknowledgement could not be applied.`);
         await refresh();
       }
     } finally {
@@ -173,20 +144,15 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
     setCompleteResult("");
 
     try {
-      const response = await fetch(`/api/checkout/${encodeURIComponent(session.id)}/complete`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: session.version }),
-      });
+      const result = await completeCheckout(session.id, session.version);
 
-      if (response.ok) {
-        setSession((await response.json()) as CheckoutSession);
+      if (result.ok) {
+        setSession(result.session);
         setCompleteResult("completed: Your order is confirmed.");
         return;
       }
 
-      const error = await readError(response);
-      setCompleteResult(completeMessages[error] ?? `${error}: Checkout could not be completed.`);
+      setCompleteResult(completeMessages[result.error] ?? `${result.error}: Checkout could not be completed.`);
       await refresh();
     } finally {
       setIsBusy(false);
@@ -199,48 +165,15 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
     setCompleteResult("");
 
     try {
-      const response = await fetch(`/api/checkout/${encodeURIComponent(session.id)}/simulate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event }),
-      });
+      const result = await simulateCheckoutEvent(session.id, event);
 
-      if (response.ok) {
-        setSession((await response.json()) as CheckoutSession);
+      if (result.ok) {
+        setSession(result.session);
       }
 
       await refresh();
     } finally {
       setIsBusy(false);
-    }
-  }
-
-  async function copyWebCheckoutLink() {
-    setShareResult("");
-
-    try {
-      await navigator.clipboard.writeText(webCheckoutUrl);
-      setShareResult("Desktop checkout link copied.");
-    } catch {
-      setShareResult("Unable to copy the checkout link.");
-    }
-  }
-
-  async function shareWebCheckoutLink() {
-    setShareResult("");
-
-    try {
-      await navigator.share({
-        title: "Gametime checkout",
-        text: "Resume this Gametime checkout on the web.",
-        url: webCheckoutUrl,
-      });
-    } catch (shareError) {
-      if (shareError instanceof DOMException && shareError.name === "AbortError") {
-        return;
-      }
-
-      setShareResult("Unable to share the checkout link.");
     }
   }
 
@@ -255,7 +188,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
             <p className="mt-1 text-sm text-zinc-500">Session {session.id.slice(0, 8)}</p>
           </div>
           <p
-            data-testid="session-status"
+            data-testid={CHECKOUT_TEST_IDS.sessionStatus}
             className={`rounded-full px-3 py-1 text-sm font-semibold ring-1 ${status.tone}`}
           >
             {status.label}
@@ -264,7 +197,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
         <div className="mt-6 rounded-3xl bg-zinc-950 p-5 text-white">
           <p className="text-sm font-medium text-zinc-300">Due today</p>
-          <p data-testid="session-price" className="mt-2 text-4xl font-bold tracking-normal">
+          <p data-testid={CHECKOUT_TEST_IDS.sessionPrice} className="mt-2 text-4xl font-bold tracking-normal">
             {price}
           </p>
           <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
@@ -291,7 +224,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
           {session.status === "price_changed" ? (
             <div
-              data-testid="price-change-banner"
+              data-testid={CHECKOUT_TEST_IDS.priceChangeBanner}
               className="rounded-3xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
               role="status"
             >
@@ -300,7 +233,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
                 Original price {originalPrice}. New price {price}. Accept the new price to continue.
               </p>
               <button
-                data-testid="accept-price-btn"
+                data-testid={CHECKOUT_TEST_IDS.acceptPriceButton}
                 type="button"
                 onClick={acknowledgePrice}
                 disabled={isBusy}
@@ -313,7 +246,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
           {session.status === "payment_pending" ? (
             <div
-              data-testid="payment-pending-banner"
+              data-testid={CHECKOUT_TEST_IDS.paymentPendingBanner}
               className="rounded-3xl border border-sky-300 bg-sky-50 p-4 text-sky-950"
               role="status"
             >
@@ -326,7 +259,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
           {session.status === "failed" ? (
             <div
-              data-testid="payment-failed-banner"
+              data-testid={CHECKOUT_TEST_IDS.paymentFailedBanner}
               className="rounded-3xl border border-rose-300 bg-rose-50 p-4 text-rose-950"
               role="alert"
             >
@@ -339,7 +272,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
           {session.status === "expired" ? (
             <div
-              data-testid="expired-banner"
+              data-testid={CHECKOUT_TEST_IDS.expiredBanner}
               className="rounded-3xl border border-zinc-300 bg-zinc-100 p-4 text-zinc-900"
               role="alert"
             >
@@ -357,7 +290,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
                 Your order is confirmed. Check your Gametime account for ticket delivery details.
               </p>
               <Link
-                data-testid="start-another-btn"
+                data-testid={CHECKOUT_TEST_IDS.startAnotherButton}
                 href="/m"
                 className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-emerald-950 px-4 py-3 text-base font-bold text-white shadow-sm outline-none transition hover:bg-emerald-900 focus-visible:ring-4 focus-visible:ring-emerald-300"
               >
@@ -369,7 +302,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
         {session.status === "held" ? (
           <button
-            data-testid="complete-button"
+            data-testid={CHECKOUT_TEST_IDS.completeButton}
             type="button"
             onClick={completePurchase}
             disabled={isBusy}
@@ -381,7 +314,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
 
         <div className="mt-4 min-h-6" aria-live="polite">
           {actionResult ? <p className="text-sm font-medium text-zinc-700">{actionResult}</p> : null}
-          <p data-testid="complete-result" className="text-sm font-medium text-zinc-700">
+          <p data-testid={CHECKOUT_TEST_IDS.completeResult} className="text-sm font-medium text-zinc-700">
             {completeResult}
           </p>
         </div>
@@ -398,18 +331,18 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3">
           <button
-            data-testid="copy-link-btn"
+            data-testid={CHECKOUT_TEST_IDS.copyLinkButton}
             type="button"
-            onClick={() => void copyWebCheckoutLink()}
+            onClick={() => void copy()}
             className="min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300"
           >
             Copy web checkout link
           </button>
-          {canNativeShare ? (
+          {shareSupported ? (
             <button
-              data-testid="share-btn"
+              data-testid={CHECKOUT_TEST_IDS.shareButton}
               type="button"
-              onClick={() => void shareWebCheckoutLink()}
+              onClick={() => void share()}
               className="min-h-12 rounded-2xl bg-zinc-950 px-4 py-3 text-sm font-bold text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-4 focus-visible:ring-zinc-300"
             >
               Share web checkout link
@@ -421,63 +354,19 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
         </div>
       </section>
 
-      <section data-testid="demo-controls" aria-labelledby="demo-controls-title" className="rounded-[28px] border border-dashed border-zinc-300 bg-white p-5 shadow-sm">
-        <div>
-          <h2 id="demo-controls-title" className="text-lg font-bold text-zinc-950">
-            Demo controls
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-zinc-600">
-            Force the backend transition, then refresh the mobile recovery state.
-          </p>
-        </div>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button
-            data-testid="sim-expire-btn"
-            type="button"
-            onClick={() => simulate("expire")}
-            disabled={demoControlsDisabled}
-            className="min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Expire hold
-          </button>
-          <button
-            data-testid="sim-price-change-btn"
-            type="button"
-            onClick={() => simulate("price_change")}
-            disabled={demoControlsDisabled}
-            className="min-h-12 rounded-2xl border border-amber-300 px-4 py-3 text-sm font-bold text-amber-950 outline-none transition hover:bg-amber-50 focus-visible:ring-4 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Change price
-          </button>
-          <button
-            data-testid="sim-payment-pending-btn"
-            type="button"
-            onClick={() => simulate("payment_pending")}
-            disabled={demoControlsDisabled}
-            className="min-h-12 rounded-2xl border border-sky-300 px-4 py-3 text-sm font-bold text-sky-950 outline-none transition hover:bg-sky-50 focus-visible:ring-4 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Payment pending
-          </button>
-          <button
-            data-testid="sim-payment-failed-btn"
-            type="button"
-            onClick={() => simulate("payment_failed")}
-            disabled={demoControlsDisabled}
-            className="min-h-12 rounded-2xl border border-rose-300 px-4 py-3 text-sm font-bold text-rose-950 outline-none transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Payment failed
-          </button>
-          <button
-            data-testid="reset-btn"
-            type="button"
-            onClick={() => simulate("reset")}
-            disabled={demoControlsDisabled}
-            className="min-h-12 rounded-2xl border border-[#156064] px-4 py-3 text-sm font-bold text-[#156064] outline-none transition hover:bg-[#e7f6f4] focus-visible:ring-4 focus-visible:ring-[#8fd7d2] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Reset checkout
-          </button>
-        </div>
-      </section>
+      <DemoControls
+        items={demoControlItems}
+        disabled={demoControlsDisabled}
+        onSimulate={(event) => simulate(event as SimulateEvent)}
+        sectionClassName="rounded-[28px] border border-dashed border-zinc-300 bg-white p-5 shadow-sm"
+        gridClassName="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+        heading="Demo controls"
+        headingClassName="text-lg font-bold text-zinc-950"
+        description="Force the backend transition, then refresh the mobile recovery state."
+        descriptionClassName="mt-1 text-sm leading-6 text-zinc-600"
+        ariaLabelledBy="demo-controls-title"
+        buttonBaseClassName="min-h-12 rounded-2xl border border-zinc-300 px-4 py-3 text-sm font-bold text-zinc-900 outline-none transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-60"
+      />
     </>
   );
 }

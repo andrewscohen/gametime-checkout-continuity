@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { DEMO_FAN_ID, readDemoFanLoggedIn } from "@/lib/checkout-ui/demo-fan";
 import type { CheckoutSession } from "@/lib/checkout/types";
-import { DEMO_FAN_ID, readDemoFanLoggedIn } from "./demoFan";
 
 type StartCheckoutContextValue = {
   busyListingId: string | null;

@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/checkout-ui/money";
+
 export type MockListing = {
   id: string;
   name: string;
@@ -30,12 +32,7 @@ export const MOCK_LISTINGS: MockListing[] = [
   },
 ];
 
-export function formatDollars(cents: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cents / 100);
-}
+export const formatDollars = formatMoney;
 
 export function getListingMeta(listingId: string) {
   return (

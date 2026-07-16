@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { DEMO_FAN_ID, readDemoFanLoggedIn } from "@/lib/checkout-ui/demo-fan";
+import { CHECKOUT_TEST_IDS } from "@/lib/checkout-ui/testids";
 import type { CheckoutSession } from "@/lib/checkout/types";
 
-const DEMO_LOGIN_KEY = "gt-demo-fan-logged-in";
-const DEMO_FAN_ID = "demo-fan-1";
 const EMPTY_MESSAGE =
   "No checkout in progress on this device. Open a resume link from the web checkout, or turn on demo login there first.";
 
@@ -20,7 +20,7 @@ export default function MobileLandingPage() {
       let isDemoFanLoggedIn = false;
 
       try {
-        isDemoFanLoggedIn = window.localStorage.getItem(DEMO_LOGIN_KEY) === "true";
+        isDemoFanLoggedIn = readDemoFanLoggedIn();
       } catch {
         setMessage(EMPTY_MESSAGE);
         return;
@@ -83,7 +83,7 @@ export default function MobileLandingPage() {
 
         {session ? (
           <section
-            data-testid="resume-in-progress-banner"
+            data-testid={CHECKOUT_TEST_IDS.resumeInProgressBanner}
             className="rounded-[28px] border border-zinc-200 bg-white p-5 shadow-sm"
           >
             <div className="rounded-3xl bg-zinc-950 p-5 text-white">
@@ -94,7 +94,7 @@ export default function MobileLandingPage() {
               </p>
             </div>
             <Link
-              data-testid="resume-in-progress-link"
+              data-testid={CHECKOUT_TEST_IDS.resumeInProgressLink}
               href={`/m/checkout/${session.id}`}
               className="mt-4 inline-flex min-h-14 w-full items-center justify-center rounded-2xl bg-[#156064] px-5 py-4 text-lg font-bold text-white shadow-sm outline-none transition hover:bg-[#0f4b4e] focus-visible:ring-4 focus-visible:ring-[#8fd7d2]"
             >

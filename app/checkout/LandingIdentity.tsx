@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { DEMO_FAN_ID, readDemoFanLoggedIn, subscribeDemoFanLoggedIn, writeDemoFanLoggedIn } from "@/lib/checkout-ui/demo-fan";
+import { CHECKOUT_TEST_IDS } from "@/lib/checkout-ui/testids";
 import type { CheckoutSession } from "@/lib/checkout/types";
-import { DEMO_FAN_ID, readDemoFanLoggedIn, subscribeDemoFanLoggedIn, writeDemoFanLoggedIn } from "./demoFan";
 
 function subscribeMounted() {
   return () => {};
@@ -87,7 +88,7 @@ export default function LandingIdentity() {
         <input
           checked={loggedIn}
           className="h-4 w-4 accent-rose-700"
-          data-testid="logged-in-toggle"
+          data-testid={CHECKOUT_TEST_IDS.loggedInToggle}
           onChange={(event) => updateLoggedIn(event.currentTarget.checked)}
           type="checkbox"
         />
@@ -97,13 +98,13 @@ export default function LandingIdentity() {
       {resumeSession ? (
         <div
           className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-rose-950 shadow-sm"
-          data-testid="resume-in-progress-banner"
+          data-testid={CHECKOUT_TEST_IDS.resumeInProgressBanner}
         >
           <p className="text-sm font-semibold">In-progress checkout found</p>
           <p className="mt-1 text-sm leading-6">Continue the latest checkout for the demo fan.</p>
           <Link
             className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-700 focus:ring-offset-2"
-            data-testid="resume-in-progress-link"
+            data-testid={CHECKOUT_TEST_IDS.resumeInProgressLink}
             href={`/checkout/${resumeSession.id}`}
           >
             Resume checkout
