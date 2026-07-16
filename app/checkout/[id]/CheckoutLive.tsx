@@ -44,6 +44,11 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
   const canComplete = session.status === "held";
   // The backend rejects this too, but the UI should not offer a dev backdoor into a terminal order.
   const demoControlsDisabled = session.status === "completed" || busyAction !== null;
+  // An expired hold is inert until explicitly reset, so only the reset control stays live.
+  const demoItems = demoControlItems.map((item) => ({
+    ...item,
+    disabled: session.status === "expired" && item.event !== "reset",
+  }));
   const currentPrice = useMemo(() => formatMoney(session.currentPriceCents), [session.currentPriceCents]);
   const oldPrice = useMemo(() => formatMoney(session.priceAtCreationCents), [session.priceAtCreationCents]);
   const shareData = useMemo(
@@ -277,7 +282,7 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
       ) : null}
 
       <DemoControls
-        items={demoControlItems}
+        items={demoItems}
         disabled={demoControlsDisabled}
         onSimulate={(event) => simulate(event as SimulateEvent)}
         sectionClassName="rounded-lg border border-dashed border-zinc-300 bg-white p-4"

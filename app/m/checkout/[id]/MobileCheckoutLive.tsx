@@ -120,6 +120,11 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
           : "";
   // The backend rejects this too, but the UI should not offer a dev backdoor into a terminal order.
   const demoControlsDisabled = isBusy || session.status === "completed";
+  // An expired hold is inert until explicitly reset, so only the reset control stays live.
+  const demoItems = demoControlItems.map((item) => ({
+    ...item,
+    disabled: session.status === "expired" && item.event !== "reset",
+  }));
 
   async function acknowledgePrice() {
     setIsBusy(true);
@@ -356,7 +361,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
       </section>
 
       <DemoControls
-        items={demoControlItems}
+        items={demoItems}
         disabled={demoControlsDisabled}
         onSimulate={(event) => simulate(event as SimulateEvent)}
         sectionClassName="rounded-[28px] border border-dashed border-zinc-300 bg-white p-5 shadow-sm"

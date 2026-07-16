@@ -80,6 +80,17 @@ test("shows session expiration and payment failure as distinct, visible states",
   await expect(page.getByTestId("expired-banner")).toBeVisible();
   await expect(page.getByTestId("complete-button")).toHaveCount(0);
 
+  // An expired hold is inert: every demo control except reset locks until
+  // the session is explicitly reset, and reset revives it.
+  await expect(page.getByTestId("sim-price-change-btn")).toBeDisabled();
+  await expect(page.getByTestId("sim-payment-pending-btn")).toBeDisabled();
+  await expect(page.getByTestId("sim-payment-failed-btn")).toBeDisabled();
+  await expect(page.getByTestId("reset-btn")).toBeEnabled();
+
+  await page.getByTestId("reset-btn").click();
+  await expect(page.getByTestId("expired-banner")).toHaveCount(0);
+  await expect(page.getByTestId("complete-button")).toBeVisible();
+
   const failedSession = await createSession(request);
 
   await page.goto(`/checkout/${failedSession.id}`);

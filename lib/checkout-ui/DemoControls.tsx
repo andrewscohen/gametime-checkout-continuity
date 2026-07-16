@@ -7,6 +7,9 @@ type DemoControlItem = {
   label: string;
   event: string;
   accentClassName?: string;
+  // Per-item disable on top of the shared flag, e.g. everything except reset
+  // while the session is expired.
+  disabled?: boolean;
 };
 
 type DemoControlsProps = {
@@ -56,7 +59,7 @@ export default function DemoControls({
             // Web and mobile share this component, but only mobile needs per-button accent classes.
             className={item.accentClassName ?? buttonBaseClassName}
             data-testid={item.testid}
-            disabled={disabled}
+            disabled={disabled || item.disabled}
             key={item.event}
             onClick={() => void onSimulate(item.event)}
             type="button"

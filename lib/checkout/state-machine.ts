@@ -19,7 +19,9 @@ export type CompleteResult =
     };
 
 export type SimulateEvent = "expire" | "price_change" | "payment_pending" | "payment_failed" | "reset";
-export type SimulateResult = { ok: true; session: CheckoutSession } | { ok: false; error: "already_completed" };
+export type SimulateResult =
+  | { ok: true; session: CheckoutSession }
+  | { ok: false; error: "already_completed" | "expired" };
 type CompleteFailureReason = Extract<CompleteResult, { ok: false }>["error"];
 
 const terminalStatuses: ReadonlySet<CheckoutStatus> = new Set(["completed", "expired"]);
@@ -207,16 +209,23 @@ export function completeCheckoutSession(id: string, version: number, now = new D
  * Forces prototype-only state transitions for the demo controls.
  *
  * Completed sessions reject every simulated event, including reset, before any
- * update callback runs so the dev backdoor cannot mutate a terminal order. A
- * reset reads the live inventory stub instead of restoring creation price,
- * matching the production expectation that a recovered hold resumes from the
- * market's current price, not a stale historical one.
+ * update callback runs so the dev backdoor cannot mutate a terminal order.
+ * Expired sessions reject everything except reset: a dead hold has no live
+ * price to change and no payment in flight, so the only meaningful move is
+ * explicitly starting it over. A reset reads the live inventory stub instead
+ * of restoring creation price, matching the production expectation that a
+ * recovered hold resumes from the market's current price, not a stale
+ * historical one.
  */
 export function simulateCheckoutEvent(id: string, event: SimulateEvent, now = new Date()): SimulateResult {
   const existing = getSession(id);
 
   if (existing?.status === "completed") {
     return { ok: false, error: "already_completed" };
+  }
+
+  if (existing?.status === "expired" && event !== "reset") {
+    return { ok: false, error: "expired" };
   }
 
   const session = updateSession(id, (current) => {
@@ -236,9 +245,13 @@ export function simulateCheckoutEvent(id: string, event: SimulateEvent, now = ne
         return appendMutation(current, "simulated_payment_failed", now, { status: "failed" });
       case "reset": {
         const currentPriceCents = inventoryService.getCurrentPrice(current.listingId);
+        // A reset is a brand-new hold, so it gets a fresh TTL window too --
+        // otherwise a session whose original expiresAt has genuinely passed
+        // would flip straight back to expired on the next read.
         return appendMutation(current, "simulated_reset", now, {
           currentPriceCents,
           priceAtCreationCents: currentPriceCents,
+          expiresAt: new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
           status: "held",
         });
       }

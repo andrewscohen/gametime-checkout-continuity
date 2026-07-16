@@ -181,6 +181,62 @@ describe("checkout state machine", () => {
     expect(reset.session.history.at(-1)?.event).toBe("simulated_reset");
   });
 
+  it.each(["expire", "price_change", "payment_pending", "payment_failed"] as const)(
+    "rejects simulated %s on an expired session without changing it",
+    (event) => {
+      const created = createCheckoutSession({
+        listingId: `listing-expired-${event}`,
+        quantity: 1,
+        surface: "web",
+      });
+      const expired = simulateCheckoutEvent(created.id, "expire");
+
+      expect(expired.ok).toBe(true);
+      if (!expired.ok) {
+        throw new Error("expected expiration simulation to succeed");
+      }
+
+      const before = getSession(created.id);
+      const result = simulateCheckoutEvent(created.id, event);
+      const after = getSession(created.id);
+
+      expect(result).toEqual({ ok: false, error: "expired" });
+      expect(after).toEqual(before);
+    },
+  );
+
+  it("resets a genuinely TTL-expired session back to held with a fresh hold window", () => {
+    const createdAt = new Date("2026-01-01T00:00:00.000Z");
+    const afterTtl = new Date("2026-01-01T00:11:00.000Z");
+    const created = createCheckoutSession({
+      listingId: "listing-expired-reset",
+      quantity: 1,
+      surface: "web",
+      now: createdAt,
+    });
+
+    const expired = resumeCheckoutSession(created.id, "web", afterTtl);
+
+    expect(expired?.status).toBe("expired");
+
+    const reset = simulateCheckoutEvent(created.id, "reset", afterTtl);
+
+    expect(reset.ok).toBe(true);
+    if (!reset.ok) {
+      throw new Error("expected reset simulation to succeed");
+    }
+
+    expect(reset.session.status).toBe("held");
+    expect(reset.session.currentPriceCents).toBe(reset.session.priceAtCreationCents);
+    expect(reset.session.history.at(-1)?.event).toBe("simulated_reset");
+
+    // Without a fresh TTL the very next read would flip straight back to
+    // expired, making the reset useless for a hold that expired naturally.
+    const readBack = resumeCheckoutSession(created.id, "web", new Date("2026-01-01T00:11:30.000Z"));
+
+    expect(readBack?.status).toBe("held");
+  });
+
   it.each(["expire", "price_change", "payment_pending", "payment_failed", "reset"] as const)(
     "rejects simulated %s after completion without changing the session",
     (event) => {
