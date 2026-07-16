@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CheckoutSession } from "@/lib/checkout/types";
 import { formatDollars } from "../listings";
 
@@ -13,7 +14,7 @@ type ApiError = {
   error?: string;
 };
 
-type BusyAction = "accept" | "complete" | "expire" | "price_change" | "payment_pending" | "payment_failed" | null;
+type BusyAction = "accept" | "complete" | "expire" | "price_change" | "payment_pending" | "payment_failed" | "reset" | null;
 
 const statusCopy: Record<CheckoutSession["status"], string> = {
   held: "Tickets are held while you finish checkout.",
@@ -23,6 +24,18 @@ const statusCopy: Record<CheckoutSession["status"], string> = {
   expired: "This checkout session expired. Start a new checkout to continue.",
   completed: "Purchase complete. Your tickets are confirmed.",
 };
+
+function subscribeMounted() {
+  return () => {};
+}
+
+function getShareSupportedSnapshot() {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+function getServerShareSupportedSnapshot() {
+  return false;
+}
 
 async function readJson<T>(response: Response): Promise<T | null> {
   return (await response.json().catch(() => null)) as T | null;
@@ -34,10 +47,19 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
   const [completeResult, setCompleteResult] = useState("Ready to complete.");
   const [notice, setNotice] = useState("");
   const [pollError, setPollError] = useState("");
+  const [copyLinkText, setCopyLinkText] = useState("Copy link");
+  const [linkActionError, setLinkActionError] = useState("");
+  const shareSupported = useSyncExternalStore(
+    subscribeMounted,
+    getShareSupportedSnapshot,
+    getServerShareSupportedSnapshot,
+  );
+  const copyResetTimeoutRef = useRef<number | null>(null);
   const sessionId = initialSession.id;
 
   const mobileResumePath = `/m/checkout/${session.id}`;
   const canComplete = session.status === "held";
+  const demoControlsDisabled = session.status === "completed" || busyAction !== null;
   const currentPrice = useMemo(() => formatDollars(session.currentPriceCents), [session.currentPriceCents]);
   const oldPrice = useMemo(() => formatDollars(session.priceAtCreationCents), [session.priceAtCreationCents]);
 
@@ -78,6 +100,56 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
       window.removeEventListener("focus", handleFocus);
     };
   }, [pollSession]);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimeoutRef.current !== null) {
+        window.clearTimeout(copyResetTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  function getAbsoluteMobileResumeUrl() {
+    return `${window.location.origin}${mobileResumePath}`;
+  }
+
+  async function copyMobileResumeLink() {
+    setLinkActionError("");
+
+    try {
+      await navigator.clipboard.writeText(getAbsoluteMobileResumeUrl());
+      setCopyLinkText("Copied!");
+
+      if (copyResetTimeoutRef.current !== null) {
+        window.clearTimeout(copyResetTimeoutRef.current);
+      }
+
+      copyResetTimeoutRef.current = window.setTimeout(() => {
+        setCopyLinkText("Copy link");
+      }, 2000);
+    } catch (error) {
+      setCopyLinkText("Copy link");
+      setLinkActionError(error instanceof Error ? error.message : "Unable to copy resume link.");
+    }
+  }
+
+  async function shareMobileResumeLink() {
+    setLinkActionError("");
+
+    try {
+      await navigator.share({
+        title: "Resume Gametime checkout",
+        text: `Resume checkout for ${listingName}.`,
+        url: getAbsoluteMobileResumeUrl(),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+
+      setLinkActionError(error instanceof Error ? error.message : "Unable to share resume link.");
+    }
+  }
 
   async function postVersionedAction(path: "acknowledge-price" | "complete", action: BusyAction) {
     setBusyAction(action);
@@ -169,13 +241,41 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
         </div>
       </div>
 
-      <a
-        className="inline-flex rounded-lg text-sm font-semibold text-rose-800 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-rose-700 focus:ring-offset-2"
-        data-testid="resume-link"
-        href={mobileResumePath}
-      >
-        Resume on mobile: {mobileResumePath}
-      </a>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <a
+          className="inline-flex rounded-lg text-sm font-semibold text-rose-800 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-rose-700 focus:ring-offset-2"
+          data-testid="resume-link"
+          href={mobileResumePath}
+        >
+          Resume on mobile: {mobileResumePath}
+        </a>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2"
+            data-testid="copy-link-btn"
+            onClick={() => void copyMobileResumeLink()}
+            type="button"
+          >
+            {copyLinkText}
+          </button>
+          {shareSupported ? (
+            <button
+              className="inline-flex min-h-10 items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2"
+              data-testid="share-btn"
+              onClick={() => void shareMobileResumeLink()}
+              type="button"
+            >
+              Share
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {linkActionError ? (
+        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-900" role="status">
+          {linkActionError}
+        </p>
+      ) : null}
 
       {session.status === "price_changed" ? (
         <div
@@ -236,6 +336,13 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950" role="status">
           <h2 className="text-base font-semibold tracking-normal">Order confirmed</h2>
           <p className="mt-2 text-sm leading-6">{statusCopy.completed}</p>
+          <Link
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-700 focus:ring-offset-2"
+            data-testid="start-another-btn"
+            href="/"
+          >
+            Start another checkout
+          </Link>
         </div>
       ) : null}
 
@@ -270,12 +377,12 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
       ) : null}
 
       <section className="rounded-lg border border-dashed border-zinc-300 bg-white p-4" data-testid="demo-controls">
-          <h2 className="text-base font-semibold tracking-normal text-zinc-950">Session controls</h2>
+        <h2 className="text-base font-semibold tracking-normal text-zinc-950">Session controls</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <button
             className="min-h-11 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:text-zinc-500"
             data-testid="sim-expire-btn"
-            disabled={busyAction !== null}
+            disabled={demoControlsDisabled}
             onClick={() => void simulate("expire")}
             type="button"
           >
@@ -284,7 +391,7 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
           <button
             className="min-h-11 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:text-zinc-500"
             data-testid="sim-price-change-btn"
-            disabled={busyAction !== null}
+            disabled={demoControlsDisabled}
             onClick={() => void simulate("price_change")}
             type="button"
           >
@@ -293,7 +400,7 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
           <button
             className="min-h-11 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:text-zinc-500"
             data-testid="sim-payment-pending-btn"
-            disabled={busyAction !== null}
+            disabled={demoControlsDisabled}
             onClick={() => void simulate("payment_pending")}
             type="button"
           >
@@ -302,11 +409,20 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
           <button
             className="min-h-11 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:text-zinc-500"
             data-testid="sim-payment-failed-btn"
-            disabled={busyAction !== null}
+            disabled={demoControlsDisabled}
             onClick={() => void simulate("payment_failed")}
             type="button"
           >
             Payment failed
+          </button>
+          <button
+            className="min-h-11 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:text-zinc-500"
+            data-testid="reset-btn"
+            disabled={demoControlsDisabled}
+            onClick={() => void simulate("reset")}
+            type="button"
+          >
+            Reset session
           </button>
         </div>
       </section>
