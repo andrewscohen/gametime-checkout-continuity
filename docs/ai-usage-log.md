@@ -128,9 +128,92 @@ browser as already logged in, so both resume paths can be demoed side by
 side.
 
 **[backend]** Round 4a (Ringer → Codex, one task, high reasoning effort):
-extends the backend — adds `fanId` to the session model, a `reset` dev
-event, hardens `/simulate` so every dev event (including reset) is rejected
-once a session is `completed`, and adds a fan-lookup endpoint
-(`GET /api/checkout/current`) so a logged-in fan's other device can find an
-in-progress session without the link. *Status as of this entry: running;
-this section will be updated once the diff is reviewed and integrated.*
+extended the backend — added `fanId` to the session model, a `reset` dev
+event, hardened `/simulate` so every dev event (including reset) is
+rejected with `409 already_completed` once a session is `completed` (with
+tests asserting zero mutation in that case, parametrized across all five
+events), and added a fan-lookup endpoint (`GET /api/checkout/current`) so
+a logged-in fan's other device can find an in-progress session without the
+link. Passed first try, 14 tests (up from 6). AI read the actual diff
+before integrating — confirmed the completion guard checks status before
+attempting any mutation, the reset event correctly re-reads the live
+inventory price rather than reusing a stale value, and the fan-lookup
+store function correctly excludes completed/expired/failed sessions and
+picks the most recently active match. Re-ran the full Playwright suite by
+hand after integrating to confirm no regression from the backend changes.
+
+**[docs]** Committed `docs/ai-usage-log.md` itself (this file) after the
+user reviewed the drafted format and content.
+
+**[frontend-web, frontend-mobile]** Round 4b (Ringer → Codex, two parallel
+worktree tasks, disjoint file ownership): added the four requested UI
+capabilities to both surfaces. Web gained a "Simulate: logged in as Demo
+Fan" toggle (a small Client Component, `localStorage`-backed, reactive
+across tabs via the native `storage` event plus a same-tab custom event
+since `storage` alone doesn't fire in the tab that made the change) and an
+in-progress-checkout banner on `/`; both `CheckoutLive.tsx` and
+`MobileCheckoutLive.tsx` gained a reset button, a completion lock across
+all five demo controls, a "Start another checkout" link, and copy-to-
+clipboard plus a feature-detected native Web Share button (with
+`AbortError` on user-cancel caught and silently ignored, not surfaced as an
+error). A new `/m` landing page mirrors the same logged-in-resume flow for
+mobile, reading the same shared `localStorage` flag, with a distinct empty
+state when there's nothing to resume. Both tasks passed first try. AI read
+the actual diffs before integrating — confirmed the SSR-safe pattern for
+the toggle (`useSyncExternalStore` with a false server snapshot, avoiding a
+hydration mismatch), the consistent `demoControlsDisabled` guard across all
+five buttons on both surfaces, and that the mobile task correctly
+duplicated the demo-fan constants as local values (expected, since strict
+file ownership meant it couldn't import from the web task's files —
+flagged as exactly the kind of duplication the planned DRY pass will
+address).
+
+**[docs]** Updated the README and three docs files to describe what was
+actually built: the `reset` event and its completion lock in
+`state-model.md`, the second (fan-lookup) resume path alongside the
+existing link-based one in `resume-mechanism.md`, and the stub-identity and
+share-mechanism tradeoffs in `tradeoffs.md`. Removed the now-stale "add
+logged-in resume" item from the README's "with more time" list since it is
+now built, replacing it with the honest remaining gap (real auth instead of
+one hardcoded demo `fanId`).
+
+**[verification]** Ran a scripted curl walkthrough of the new backend
+behavior directly (fan lookup finds a session created with `fanId` from a
+different surface; `reset` re-baselines both price fields to the live
+price; every simulate event including `reset` correctly 409s with
+`already_completed` and performs no mutation once a session is completed;
+the fan lookup correctly stops returning a session once it's terminal),
+then a full visual pass with a Playwright driver script covering the
+logged-in toggle, the reset button, the copy-link clipboard contents, the
+resume-in-progress banner on both landing pages within one shared browser
+context (matching how the real "same fan, two devices" scenario would
+share login state), the fully-locked completed state, and the mobile
+landing's empty state when logged out. Zero real console errors — two
+logged network-level 404s were Chromium's own logging of expected
+"no active session yet" lookups, not application errors, confirmed by the
+absence of any `pageerror` event and by the correct graceful-empty-state
+screenshots either request produced.
+
+**[scope]** User raised two follow-up requests for after this round lands:
+(1) a DRY pass, specifically naming the near-duplicate demo-control button
+markup and the parallel polling logic between `CheckoutLive.tsx` and
+`MobileCheckoutLive.tsx` — AI agreed this is real and traced it to its
+cause (disjoint-ownership parallel workers building against a shared
+*contract*, not a shared *implementation*), and proposed extracting a
+shared session-polling hook, a data-driven `DemoControls` component, a
+shared `ShareLinkButtons` component, and shared status/testid constants,
+while deliberately leaving the two surfaces' visual chrome unmerged since
+that divergence is intentional. Sequencing: after round 4b lands, not
+before, so the reset/lock/share duplication isn't extracted twice. (2)
+Code comments and JSDoc across all files. AI pushed back on "all files,
+unconditionally" rather than agreeing by default: blanket documentation on
+self-explanatory code reads as generated noise to an experienced reviewer
+and can undercut the "clean" signal the assessment explicitly grades for,
+rather than reinforcing it. Recommended calibrating to the same
+non-obvious-why principle used throughout this build — thorough JSDoc on
+the state machine's transition rules and the shared abstractions coming
+out of the DRY pass, little to none on self-explanatory glue code. User
+agreed, adding explicitly: keep this whole project from getting more
+complicated than it needs to be, and don't let a reviewer feel
+overwhelmed. Both items are sequenced after this round: DRY first, then
+documentation of the settled structure, not the other way around.
