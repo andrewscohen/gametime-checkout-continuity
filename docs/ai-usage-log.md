@@ -277,3 +277,27 @@ This closes every item the user raised after the initial build: reset,
 completion lock, share, logged-in resume, the DRY pass, and calibrated
 documentation, each reviewed and verified before being called done
 rather than taken on the worker's word.
+
+## 2026-07-16
+
+**[review]** A fresh Claude session (no context from the build itself)
+reviewed the finished repo against the original requirements: read the
+state machine, store, tests, e2e suite, and all docs, and independently
+re-ran the full verification suite (tsc, eslint, 14 Jest tests,
+production build, all 3 Playwright scenarios — all green). Verdict:
+requirements fully covered, with four submission-polish findings — two
+committed agent-orchestration scaffolding files (`AGENTS.md`/`CLAUDE.md`)
+that would read as confusing leftovers to a human reviewer, no README
+pointer to the `docs/` directory (leaving this log undiscoverable), a
+hardcoded machine-specific LAN IP in `next.config.ts`, and no GitHub
+remote yet.
+
+**[tooling]** The first three fixes were applied directly rather than
+dispatched through Ringer, deliberately: Ringer's own playbook exempts
+git operations, one-shot few-line single-file edits, and prose authored
+from the orchestrator's existing context, and all three fixes fall in
+those categories. Removed the scaffolding files, added a "Project docs"
+index section to the README, and made the dev-server LAN origin
+env-driven (`DEV_LAN_ORIGIN=$(ipconfig getifaddr en0) npm run dev`)
+instead of a hardcoded IP. Verified with the same full
+build/lint/unit/Playwright pass used for every prior round.
