@@ -38,6 +38,12 @@ Completion is invalid and returns `expired`. Resume reads still return the sessi
 
 A second completion attempt is invalid. `completeCheckoutSession` maps an existing `completed` status to `already_completed`, which is the duplicate-completion guard visible to the clients.
 
+Once a session reaches `completed`, `simulateCheckoutEvent` rejects every demo event, including `reset`, with `{ ok: false, error: "already_completed" }` and performs no mutation at all. A completed order is genuinely terminal, even against the dev-only simulation backdoor.
+
+## Demo reset
+
+`reset` is a dev-only simulation event alongside `expire`, `price_change`, `payment_pending`, and `payment_failed`. It returns a session to `held`, re-reads the live price from `inventoryService` into both `currentPriceCents` and `priceAtCreationCents` (clearing any pending price change), and lets a reviewer re-demo a different condition without creating a fresh session. Like every other demo event, it is blocked once the session is `completed`.
+
 ## Version Guard
 
 The `version` field is an optimistic-concurrency token. It starts at `1` and increments for state changes such as expiry, price change, surface switch, price acknowledgement, completion, and simulated demo events. Both `/acknowledge-price` and `/complete` require a numeric integer `version` in the request body.

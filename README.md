@@ -2,7 +2,7 @@
 
 ## What this is
 
-This prototype shows a Gametime checkout session that can be started on web, resumed from an opaque mobile link, and kept consistent when inventory price, hold expiry, payment state, or duplicate completion attempts change the session. The implementation is intentionally small: a Next app creates an in-memory checkout session, renders `/checkout/[id]` for web and `/m/checkout/[id]` for mobile, and uses the API routes under `/api/checkout` as the only source of truth for session state.
+This prototype shows a Gametime checkout session that can be started on web, resumed either from an opaque mobile link or automatically on a second device while "logged in," and kept consistent when inventory price, hold expiry, payment state, or duplicate completion attempts change the session. The implementation is intentionally small: a Next app creates an in-memory checkout session, renders `/checkout/[id]` for web and `/m/checkout/[id]` for mobile (with `/` and `/m` as each surface's landing page), and uses the API routes under `/api/checkout` as the only source of truth for session state. A demo control panel on both checkout pages lets a reviewer trigger every state, including a reset back to `held`, on demand; every control locks once an order actually completes.
 
 ## How to run it
 
@@ -41,11 +41,13 @@ The six statuses are defined in `lib/checkout/types.ts` and mutated in `lib/chec
 - `payment_pending`: entered by the demo `payment_pending` event. Completion is blocked with a `payment_pending` error.
 - `failed`: entered by the demo `payment_failed` event. Completion is blocked with a `failed` error.
 - `expired`: entered when a non-terminal session is read after `expiresAt`, or by the demo `expire` event. Completion is blocked with an `expired` error.
-- `completed`: entered only by `completeCheckoutSession` from `held` with a matching version. A second completion attempt is blocked with `already_completed`.
+- `completed`: entered only by `completeCheckoutSession` from `held` with a matching version. A second completion attempt is blocked with `already_completed` — and once completed, every demo `/simulate` event (including a dev-only `reset` back to `held`) is rejected the same way, with no mutation, so a finished order is genuinely terminal.
 
 ## How web and mobile resume the same session
 
-The shared identifier is the session `id`, generated with `randomUUID()` and used as an opaque URL segment. The web page at `/checkout/[id]` server-fetches `/api/checkout/[id]?surface=web`; the mobile page at `/m/checkout/[id]` server-fetches `/api/checkout/[id]?surface=mobile`. The web client renders a resume link to `/m/checkout/<id>` instead of embedding checkout fields in the URL. Both `CheckoutLive.tsx` and `MobileCheckoutLive.tsx` then keep reading the same API route: web polls every 4000 ms and on window focus, while mobile polls every 3500 ms and on window focus. Each read passes the current surface so the server can update `lastSurface` and append a `surface:web` or `surface:mobile` history event when it changes.
+The shared identifier is the session `id`, generated with `randomUUID()` and used as an opaque URL segment. The web page at `/checkout/[id]` server-fetches `/api/checkout/[id]?surface=web`; the mobile page at `/m/checkout/[id]` server-fetches `/api/checkout/[id]?surface=mobile`. The web client renders a resume link to `/m/checkout/<id>` instead of embedding checkout fields in the URL, with a copy button and, where the browser supports it, a native Web Share button. Both `CheckoutLive.tsx` and `MobileCheckoutLive.tsx` then keep reading the same API route: web polls every 4000 ms and on window focus, while mobile polls every 3500 ms and on window focus. Each read passes the current surface so the server can update `lastSurface` and append a `surface:web` or `surface:mobile` history event when it changes.
+
+There is a second, parallel resume path for a fan who's logged in on both devices and never shares anything: a "Simulate: logged in as Demo Fan" toggle on the web landing page (`/`), persisted in `localStorage` and shared with the mobile landing page (`/m`). When it's on, either landing page calls `GET /api/checkout/current?fanId=...&surface=...`, which looks up that fan's most recent in-progress session and offers to resume it directly, no link required. Real authentication is out of scope for this prototype, so `fanId` is one hardcoded demo value behind a client-side toggle, not a real account — see `docs/resume-mechanism.md` for the full mechanism and `docs/tradeoffs.md` for what a real implementation would need instead.
 
 ## Handling stale inventory, price changes, and duplicate completion
 
@@ -58,11 +60,13 @@ The API uses a recompute-on-read pattern. `GET /api/checkout/[id]?surface=...` c
 - Simulated mobile web route instead of a native app: enough to prove the continuity contract, but it does not exercise native deep links, push notifications, or app authentication.
 - Opaque session-id link instead of encoding checkout state directly in the URL the way some ticketing sites do: keeps price, quantity, and listing details out of the URL, but requires a server lookup.
 - Simulated inventory and payment services: useful for deterministic demos, but not a real reservation, pricing, payment, fraud, or fulfillment system.
+- Stub fan identity for logged-in resume: one hardcoded `fanId` behind a client-side demo toggle proves the resume mechanism, but isn't real authentication or per-fan authorization.
+- Share via clipboard/Web Share only: real, native sends with no backend delivery tracking, but no actual SMS/email integration behind it.
 
 ## What I would do with more time
 
 - Add real push notifications or websocket/SSE updates for instant cross-surface changes.
 - Persist sessions in a database with transactions, TTL cleanup, and multi-instance consistency.
-- Add authenticated logged-in resume in addition to the link-based flow.
+- Replace the stub demo-fan toggle with real accounts, auth tokens, and server-verified per-fan authorization.
 - Integrate real inventory holds and payment authorization, with idempotency keys around payment capture.
 - Add analytics events for resume, price acceptance, completion, duplicate-blocking, and expiry so the continuity flow can be evaluated in an experiment.
