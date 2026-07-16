@@ -301,3 +301,18 @@ index section to the README, and made the dev-server LAN origin
 env-driven (`DEV_LAN_ORIGIN=$(ipconfig getifaddr en0) npm run dev`)
 instead of a hardcoded IP. Verified with the same full
 build/lint/unit/Playwright pass used for every prior round.
+
+**[tooling]** The env-var approach was superseded the same day: since the
+share link is built client-side from `window.location.origin`, a reviewer
+who opens the app from the `Network:` URL `npm run dev` prints gets
+phone-openable links with zero configuration — the only friction was the
+dev-server origin allowlist. `next.config.ts` now reads
+`os.networkInterfaces()` and allows every non-internal IPv4 address
+automatically (all of them, deliberately, to avoid guessing the right
+interface on an unknown reviewer machine), and the README documents the
+open-from-the-Network-URL step. AI proposed but recommended against a
+more magical alternative — server-detecting one LAN IP and rewriting the
+displayed link's origin when viewed from localhost — because auto-picking
+a single interface (VPNs, container bridges, multiple NICs) can pick
+wrong on a machine we don't control, and magic that misfires during a
+reviewer's evaluation is worse than one documented step. User agreed.
