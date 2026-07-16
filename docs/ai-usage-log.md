@@ -342,3 +342,26 @@ API, plus the full build/lint/unit/Playwright pass. Because this is a
 behavior change after the build evening, the README's timeline note
 was amended to say so explicitly rather than leaving "submission
 polish only" inaccurate.
+
+**[backend]** The two-device demo rehearsal (iOS Simulator + desktop
+Safari) caught a real concurrency bug: completing from the phone
+failed with `version_conflict` even though nothing fan-meaningful had
+changed. Root cause, reproduced with curl before touching any code:
+`resumeCheckoutSession` versioned surface switches, and with both
+surfaces polling (web 4s, mobile 3.5s) the `lastSurface` flip
+ping-ponged the version on nearly every read — so one device's
+invisible background poll invalidated the other device's honest
+completion attempt. Fix: surface switches still append a history event
+and update `lastSurface`, but no longer bump `version`; the token now
+guards only fan-meaningful state (price, expiry, status). Analysis
+confirmed every real protection survives — duplicate completion is
+still blocked by the status check plus the version bump `complete`
+itself performs, and complete-vs-price-change races still conflict
+correctly. New unit regression test mirroring the curl repro, and the
+cross-surface e2e test now ends by completing from the mobile page
+while the web tab is live-polling (the exact flow that failed), then
+asserts the completion propagates back to web by polling alone. The
+prior JSDoc had documented surface-versioning as intentional
+("callers can detect that another device refreshed the same hold") —
+the demo showed that intention was wrong in practice, which is
+exactly the kind of finding a live rehearsal exists to produce.

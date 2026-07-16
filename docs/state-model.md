@@ -48,6 +48,8 @@ Once a session reaches `completed`, `simulateCheckoutEvent` rejects every demo e
 
 ## Version Guard
 
-The `version` field is an optimistic-concurrency token. It starts at `1` and increments for state changes such as expiry, price change, surface switch, price acknowledgement, completion, and simulated demo events. Both `/acknowledge-price` and `/complete` require a numeric integer `version` in the request body.
+The `version` field is an optimistic-concurrency token. It starts at `1` and increments for fan-meaningful state changes: expiry, price change, price acknowledgement, completion, and simulated demo events. Both `/acknowledge-price` and `/complete` require a numeric integer `version` in the request body.
+
+Surface switches are deliberately not versioned: they append a `surface:web`/`surface:mobile` history event and update `lastSurface`, but leave `version` untouched. Two surfaces polling the same session would otherwise ping-pong the version on every read, so another device merely looking at the session would be enough to fail an honest completion attempt with a false `version_conflict`. The guard protects against acting on stale fan-visible state, not against being observed.
 
 The `/complete` route checks the version before mutating a held session so two devices cannot both complete against the same stale view. If another read or action changed the session first, the stale request returns `version_conflict`. If the status already changed to a blocking state such as `completed`, `expired`, `price_changed`, `payment_pending`, or `failed`, the route returns that status-specific error instead of completing.
