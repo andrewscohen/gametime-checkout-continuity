@@ -63,6 +63,14 @@ The API uses a recompute-on-read pattern. `GET /api/checkout/[id]?surface=...` c
 - Stub fan identity for logged-in resume: one hardcoded `fanId` behind a client-side demo toggle proves the resume mechanism, but isn't real authentication or per-fan authorization.
 - Share via clipboard/Web Share only: real, native sends with no backend delivery tracking, but no actual SMS/email integration behind it.
 
+## Project docs
+
+- [docs/state-model.md](docs/state-model.md) — the full state model, transition by transition, including the version guard and the demo reset.
+- [docs/resume-mechanism.md](docs/resume-mechanism.md) — both resume paths (opaque link and logged-in lookup) and why checkout state stays out of the URL.
+- [docs/tradeoffs.md](docs/tradeoffs.md) — every prototype shortcut and what a production version would replace it with.
+- [docs/analytics-ab-strategy.md](docs/analytics-ab-strategy.md) — the event taxonomy and A/B design for measuring whether continuity actually improves conversion.
+- [docs/ai-usage-log.md](docs/ai-usage-log.md) — a chronological record of how AI was used to build this, including the orchestration workflow and what was reviewed by hand at each step.
+
 ## What I would do with more time
 
 - Add real push notifications or websocket/SSE updates for instant cross-surface changes.
