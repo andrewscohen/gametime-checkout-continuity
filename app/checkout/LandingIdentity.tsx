@@ -23,6 +23,7 @@ function getServerLoggedInSnapshot() {
 }
 
 export default function LandingIdentity() {
+  // The demo-fan module owns the hydration-safe localStorage subscription details.
   const mounted = useSyncExternalStore(subscribeMounted, getMountedSnapshot, getServerMountedSnapshot);
   const loggedIn = useSyncExternalStore(subscribeDemoFanLoggedIn, readDemoFanLoggedIn, getServerLoggedInSnapshot);
   const [resumeSession, setResumeSession] = useState<CheckoutSession | null>(null);

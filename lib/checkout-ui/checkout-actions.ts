@@ -22,6 +22,7 @@ async function postCheckoutAction(path: string, body: Record<string, string | nu
   const responseBody = await readJson<CheckoutSession | ApiError>(response);
 
   if (!response.ok) {
+    // Prefer exact API reasons when present; otherwise use one generic fallback that callers can map back to their own copy.
     const error = responseBody && "error" in responseBody && responseBody.error ? responseBody.error : "unknown_error";
     return { ok: false, error, status: response.status };
   }
@@ -30,6 +31,7 @@ async function postCheckoutAction(path: string, body: Record<string, string | nu
     return { ok: true, session: responseBody };
   }
 
+  // Keep malformed success responses generic so callers can translate known API reasons without inventing copy here.
   return { ok: false, error: "unknown_error", status: response.status };
 }
 

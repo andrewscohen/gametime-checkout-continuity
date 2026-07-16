@@ -32,6 +32,7 @@ export const MOCK_LISTINGS: MockListing[] = [
   },
 ];
 
+// Compatibility alias for older checkout code; new shared UI uses formatMoney directly.
 export const formatDollars = formatMoney;
 
 export function getListingMeta(listingId: string) {

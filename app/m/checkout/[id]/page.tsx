@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { CheckoutSession } from "@/lib/checkout/types";
 import MobileCheckoutLive from "./MobileCheckoutLive";
 
+// Checkout state must never be served stale, and the server render should include real session data before client JS runs.
 export const dynamic = "force-dynamic";
 
 type MobileCheckoutPageProps = {
@@ -25,6 +26,7 @@ async function fetchSession(id: string): Promise<CheckoutSession> {
   const headerList = await headers();
   const origin = getRequestOrigin(headerList);
   const response = await fetch(`${origin}/api/checkout/${encodeURIComponent(id)}?surface=mobile`, {
+    // The route recomputes expiration and price drift on read, so a cached response would be incorrect checkout state.
     cache: "no-store",
   });
 

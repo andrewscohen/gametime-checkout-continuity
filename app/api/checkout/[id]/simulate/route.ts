@@ -34,6 +34,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   const result = simulateCheckoutEvent(id, body.event);
 
   if (!result.ok) {
+    // Preserve the state-machine reason so the UI can distinguish a blocked completed order from a generic failure.
     return Response.json({ error: result.error }, { status: 409 });
   }
 

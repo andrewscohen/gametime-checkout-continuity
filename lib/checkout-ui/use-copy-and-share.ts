@@ -38,6 +38,7 @@ export function useCopyAndShare(
   const [copyError, setCopyError] = useState("");
   const [shareError, setShareError] = useState("");
   const copyResetTimeoutRef = useRef<number | null>(null);
+  // navigator.share is client-only, so the false server snapshot keeps hydration stable until the browser can report support.
   const shareSupported = useSyncExternalStore(
     subscribeMounted,
     getShareSupportedSnapshot,
@@ -87,6 +88,7 @@ export function useCopyAndShare(
       });
     } catch (error) {
       if (isAbortError(error)) {
+        // Closing the native share sheet is an ordinary cancel action, not a checkout error.
         return;
       }
 

@@ -4,6 +4,7 @@ import type { CheckoutSession } from "@/lib/checkout/types";
 import { getListingMeta } from "../listings";
 import CheckoutLive from "./CheckoutLive";
 
+// Checkout state must never be served stale, and the server render should include real session data before client JS runs.
 export const dynamic = "force-dynamic";
 
 type CheckoutPageProps = {
@@ -20,6 +21,7 @@ async function getSession(id: string): Promise<CheckoutSession> {
   }
 
   const response = await fetch(`${protocol}://${host}/api/checkout/${id}?surface=web`, {
+    // The route recomputes expiration and price drift on read, so a cached response would be incorrect checkout state.
     cache: "no-store",
   });
 

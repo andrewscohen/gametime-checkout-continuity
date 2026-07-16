@@ -59,6 +59,14 @@ function completeFailureForStatus(status: CheckoutStatus): CompleteFailureReason
   }
 }
 
+/**
+ * Starts a hold from the inventory price visible at checkout entry time.
+ *
+ * Expiration and later inventory drift are not scheduled here because this
+ * prototype has no persistently running worker that can be trusted across
+ * serverless/dev reload lifetimes. Those checks happen lazily whenever a
+ * session is read back through resumeCheckoutSession.
+ */
 export function createCheckoutSession(input: {
   fanId?: string | null;
   listingId: string;
@@ -86,6 +94,14 @@ export function createCheckoutSession(input: {
   });
 }
 
+/**
+ * Recomputes volatile checkout state on every read.
+ *
+ * The read path doubles as the "clock tick" for hold expiration and price
+ * drift, which keeps web, mobile, and logged-in resume links consistent
+ * without depending on a background timer. Surface changes are versioned too
+ * so callers can detect that another device refreshed the same hold.
+ */
 export function resumeCheckoutSession(id: string, surface: Surface, now = new Date()): CheckoutSession | undefined {
   return updateSession(id, (startingSession) => {
     let session = startingSession;
@@ -113,6 +129,14 @@ export function resumeCheckoutSession(id: string, surface: Surface, now = new Da
   });
 }
 
+/**
+ * Accepts the latest price only for the exact version the UI last rendered.
+ *
+ * The version is the optimistic-concurrency token: a stale tab cannot accept a
+ * price after another surface has already moved the session forward. Acks only
+ * reopen a session from price_changed so they do not accidentally revive an
+ * unrelated terminal or payment state.
+ */
 export function acknowledgePriceChange(id: string, version: number, now = new Date()): AcknowledgePriceResult {
   const existing = getSession(id);
 
@@ -142,6 +166,15 @@ export function acknowledgePriceChange(id: string, version: number, now = new Da
   return { ok: true, session };
 }
 
+/**
+ * Completes only a currently held session at the version the buyer saw.
+ *
+ * Status-specific failures are returned before version conflicts so a request
+ * racing with expiration, a price change, or completion gets a reason the UI
+ * can explain directly instead of a generic stale-write error. The version
+ * check then prevents double submits from charging against an older view of an
+ * otherwise-completable hold.
+ */
 export function completeCheckoutSession(id: string, version: number, now = new Date()): CompleteResult {
   const existing = getSession(id);
 
@@ -170,6 +203,15 @@ export function completeCheckoutSession(id: string, version: number, now = new D
   return { ok: true, session };
 }
 
+/**
+ * Forces prototype-only state transitions for the demo controls.
+ *
+ * Completed sessions reject every simulated event, including reset, before any
+ * update callback runs so the dev backdoor cannot mutate a terminal order. A
+ * reset reads the live inventory stub instead of restoring creation price,
+ * matching the production expectation that a recovered hold resumes from the
+ * market's current price, not a stale historical one.
+ */
 export function simulateCheckoutEvent(id: string, event: SimulateEvent, now = new Date()): SimulateResult {
   const existing = getSession(id);
 

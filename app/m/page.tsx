@@ -17,6 +17,7 @@ export default function MobileLandingPage() {
     const controller = new AbortController();
 
     async function findActiveSession() {
+      // Shared demo-fan storage stands in for real authenticated identity in this prototype.
       let isDemoFanLoggedIn = false;
 
       try {

@@ -51,6 +51,8 @@ export function useCheckoutSessionPolling(
   useEffect(() => {
     mountedRef.current = true;
 
+    // With no websocket/SSE in this prototype (see docs/tradeoffs.md), refresh on mount,
+    // on an interval, and when the tab regains focus; mountedRef avoids state writes after unmount.
     const mountPollId = window.setTimeout(() => {
       void refresh();
     }, 0);

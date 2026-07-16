@@ -42,6 +42,7 @@ export default function CheckoutLive({ initialSession, listingName }: CheckoutLi
   const [notice, setNotice] = useState("");
   const mobileResumePath = `/m/checkout/${session.id}`;
   const canComplete = session.status === "held";
+  // The backend rejects this too, but the UI should not offer a dev backdoor into a terminal order.
   const demoControlsDisabled = session.status === "completed" || busyAction !== null;
   const currentPrice = useMemo(() => formatMoney(session.currentPriceCents), [session.currentPriceCents]);
   const oldPrice = useMemo(() => formatMoney(session.priceAtCreationCents), [session.priceAtCreationCents]);

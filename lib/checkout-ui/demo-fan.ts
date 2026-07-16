@@ -32,6 +32,7 @@ export function subscribeDemoFanLoggedIn(callback: () => void) {
     }
   }
 
+  // storage fires in other tabs only; the custom event updates the tab that changed the demo login flag.
   window.addEventListener("storage", handleStorage);
   window.addEventListener(DEMO_FAN_LOGGED_IN_CHANGE_EVENT, callback);
 

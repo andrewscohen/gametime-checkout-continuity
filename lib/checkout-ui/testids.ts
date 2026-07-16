@@ -1,3 +1,4 @@
+// Single source of truth for selectors shared by both checkout surfaces and the e2e suite.
 export const CHECKOUT_TEST_IDS = {
   sessionStatus: "session-status",
   sessionPrice: "session-price",

@@ -25,6 +25,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   const result = completeCheckoutSession(id, version);
 
   if (!result.ok) {
+    // The UI branches on these machine-readable reasons; HTTP 409 alone would lose the recovery path.
     return Response.json({ error: result.error }, { status: 409 });
   }
 

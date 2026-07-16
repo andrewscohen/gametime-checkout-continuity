@@ -118,6 +118,7 @@ export default function MobileCheckoutLive({ initialSession }: LiveProps) {
         : shareError
           ? "Unable to share the checkout link."
           : "";
+  // The backend rejects this too, but the UI should not offer a dev backdoor into a terminal order.
   const demoControlsDisabled = isBusy || session.status === "completed";
 
   async function acknowledgePrice() {

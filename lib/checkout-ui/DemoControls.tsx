@@ -53,6 +53,7 @@ export default function DemoControls({
       <div className={gridClassName}>
         {items.map((item) => (
           <button
+            // Web and mobile share this component, but only mobile needs per-button accent classes.
             className={item.accentClassName ?? buttonBaseClassName}
             data-testid={item.testid}
             disabled={disabled}

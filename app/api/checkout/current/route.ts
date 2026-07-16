@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const fanId = url.searchParams.get("fanId");
   const surface = url.searchParams.get("surface");
 
+  // Logged-in-fan resume complements bearer-style links; both fan identity and surface are needed to pick and stamp the right active hold.
   if (!fanId) {
     return Response.json({ error: "missing_fan_id" }, { status: 400 });
   }

@@ -3,6 +3,7 @@ const PRICE_CHANGE_INCREMENT_CENTS = 1500;
 
 const priceOverrides = new Map<string, number>();
 
+// Intentional integration stubs; docs/tradeoffs.md lists the production inventory and payment concerns they replace.
 export const inventoryService = {
   getCurrentPrice(listingId: string): number {
     return priceOverrides.get(listingId) ?? DEFAULT_PRICE_CENTS;

@@ -6,6 +6,7 @@ type CheckoutStoreGlobal = typeof globalThis & {
 
 const checkoutGlobal = globalThis as CheckoutStoreGlobal;
 
+// Keep the in-memory prototype store stable across Next.js dev-mode hot reloads.
 const sessions =
   checkoutGlobal.__gametimeCheckoutSessions ??
   (checkoutGlobal.__gametimeCheckoutSessions = new Map<string, CheckoutSession>());
@@ -34,6 +35,9 @@ export function getSession(id: string): CheckoutSession | undefined {
 }
 
 export function findActiveSessionByFanId(fanId: string): CheckoutSession | undefined {
+  // A fan should not be silently dropped back into completed, expired, or failed work.
+  // "Latest" follows the last history mutation, not createdAt, because cross-device
+  // resume activity is what makes one active checkout more relevant than another.
   const deadStatuses = new Set(["completed", "expired", "failed"]);
   let latest: CheckoutSession | undefined;
 

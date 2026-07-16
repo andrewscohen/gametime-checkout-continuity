@@ -1,5 +1,11 @@
 export type CheckoutStatus = "held" | "price_changed" | "payment_pending" | "failed" | "expired" | "completed";
 
+/**
+ * Prototype checkout hold shared between the web and mobile surfaces.
+ *
+ * fanId is an unauthenticated demo identity rather than a real account, and
+ * version is the optimistic-concurrency token used to reject stale mutations.
+ */
 export interface CheckoutSession {
   id: string;
   fanId: string | null;
