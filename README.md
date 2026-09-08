@@ -16,6 +16,12 @@ devices through polling alone.
 https://github.com/user-attachments/assets/9cb730ae-39e4-4ed5-a38e-d98bf564f026
 
 
+## What changed since this demo
+
+The demo above exposed a real gap: completion was guarded by status and version only, with no idempotency key. The second tap of a double click, or the retry after a dropped response, came back as an `already_completed` error or a version conflict instead of the same successful order, so a buyer could see a failure for a purchase that went through.
+
+The successor build, StagePass (a fictional ticketing checkout in a separate repository), fixes that and extends the idea: one idempotency key per checkout session so a retry or a double tap returns the same order as success; atomic seat holds with a race that yields exactly one winner; signed, tamper-proof resume links plus signed-in auto-restore through one restore path; conflict resolution with Load latest and Keep mine; terminal session states enforced by a transition table; and a scenario panel that puts the server into each failure state on demand. That repository carries the full decision log and a walkthrough of every failure mode.
+
 ## How to run it
 
 Install dependencies:
